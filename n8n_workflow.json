@@ -1,0 +1,198 @@
+{
+  "name": "My workflow 9",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "splunktestt",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -432,
+        -32
+      ],
+      "id": "4314a4d9-5f0d-47e0-9e6a-fb50600f1a7d",
+      "name": "Webhook",
+      "webhookId": "a56d3de3-c46d-4e84-b57b-ab5dfa9e96c0"
+    },
+    {
+      "parameters": {
+        "url": "=https://www.virustotal.com/api/v3/files/{{ $json.query.Hash }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "virusTotalApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -224,
+        -48
+      ],
+      "id": "74d444aa-1610-4aff-a4d1-c687b2877d1a",
+      "name": "HTTP Request",
+      "credentials": {
+        "virusTotalApi": {
+          "id": "7Yj1c3VWzji0pbnQ",
+          "name": "VirusTotal account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://192.168.8.62:8088/services/collector/event",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"event\": {\n    \"alert_title\": \"{{ $json.title }}\",\n    \"severity\": \"{{ $json.severityLabel }}\",\n    \"thehive_alert_id\": \"{{ $json._id }}\",\n    \"malware_hash\": \"{{ $('If').item.json.data.id }}\",\n    \"detections\": \"{{ $('If').item.json.data.attributes.last_analysis_stats.malicious }}\",\n    \"status\": \"Alert Created in TheHive\"\n  }\n}",
+        "options": {
+          "allowUnauthorizedCerts": true
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        400,
+        -64
+      ],
+      "id": "54cc85d9-5bb7-4a19-9f00-8b4187e49527",
+      "name": "HTTP Request1",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "piyQbD9wYp5UzAsC",
+          "name": "Header Auth account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://192.168.8.51:9000/api/v1/alert",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"type\": \"malware-detection\",\n  \"source\": \"n8n-SOAR\",\n  \"sourceRef\": \"{{ $now.toMillis() }}\",\n  \"title\": \"Malicious File Executed: {{ $json.data.attributes.names[0] }}\",\n  \"description\": \"A malicious file was detected.\\n\\n*File Name:* {{ $json.data.attributes.names[0] }}\\n*SHA256 Hash:* {{ $json.data.id }}\\n*Malicious Detections:* {{ $json.data.attributes.last_analysis_stats.malicious }}\\n*VirusTotal Link:* https://virustotal.com/gui/file/{{ $json.data.id }}\",\n  \"severity\": 3,\n  \"tags\": [\"malware\", \"auto-alert\", \"downloads\"],\n  \"observables\": [\n    {\n      \"dataType\": \"hash\",\n      \"data\": \"{{ $json.data.id }}\",\n      \"message\": \"Malicious file SHA256 hash\",\n      \"ioc\": true\n    },\n    {\n      \"dataType\": \"filename\",\n      \"data\": \"{{ $json.data.attributes.names[0] }}\",\n      \"message\": \"Executed file name\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        192,
+        -64
+      ],
+      "id": "ad3b8e15-b874-4095-89bf-8e07beab3d62",
+      "name": "HTTP Request2",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "dW2pK1JzCxr7pdd6",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a487765a-4687-4816-a6de-6269f2fc117b",
+              "leftValue": "={{ $json.data.attributes.last_analysis_stats.malicious }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -16,
+        -48
+      ],
+      "id": "bf2e8833-538d-42bd-acaf-b41d0da53444",
+      "name": "If"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request2": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e628a5d6-a7a2-47e6-98ce-a9bffcb5e5f7",
+  "meta": {
+    "instanceId": "b7523f64893c1db8136f348adc8a9570800f4a8e14372d36329f2382c5a52fbc"
+  },
+  "nodeGroups": [],
+  "id": "UuXJA5HQopZnnIF3",
+  "tags": []
+}
