@@ -1,17 +1,15 @@
-# SOC Automation with Splunk, n8n and VirusTotal
+SOC Automation with Splunk, n8n, VirusTotal, and TheHive
+Overview
 
-## Overview
+This project demonstrates an end-to-end SOC automation workflow that connects Splunk, n8n, VirusTotal, and TheHive.
 
-This project demonstrates a SOC automation workflow that connects **Splunk**, **n8n**, and **VirusTotal**.
+The workflow starts when a file hash is sent to an n8n webhook. n8n then uses the hash to query the VirusTotal API and retrieves the file analysis results.
 
-The workflow starts from Splunk. A file hash is sent from Splunk to an n8n webhook. n8n then uses the hash to query the VirusTotal API and retrieves the file analysis results.
+If the file is detected as malicious, n8n automatically creates a high-severity alert in TheHive with relevant observables and forwards the enriched event, along with the TheHive Alert ID, back to Splunk through the Splunk HTTP Event Collector (HEC).
 
-The relevant analysis information is then processed by n8n and sent back to Splunk through the Splunk HTTP Event Collector (HEC).
-
-## Architecture
-
-```text
-Splunk
+Architecture
+text
+File Execution / Trigger
    │
    │ File Hash
    ▼
@@ -23,89 +21,81 @@ VirusTotal API
    │
    │ Analysis Results
    ▼
-   n8n
+n8n (IF Malicious > 0)
    │
-   │ Processed Event
+   │ Create Alert + Observables
+   ▼
+ TheHive API
+   │
+   │ Alert ID & Metadata
    ▼
 Splunk HEC
    │
    ▼
-Splunk
-```
+  Splunk
+Workflow
+1. Webhook receives the file hash
 
-## Workflow
+The workflow starts when a file hash is sent to the n8n webhook endpoint.
 
-### 1. Splunk sends the file hash
+2. n8n queries VirusTotal
 
-The workflow starts in Splunk, where a file hash is sent to an n8n webhook.
+n8n receives the hash through the webhook and uses it to request file intelligence from the VirusTotal API v3.
 
-### 2. n8n receives the hash
+3. Conditional filtering (IF node)
 
-n8n receives the hash through the webhook and uses it to request information about the file from the VirusTotal API.
+n8n evaluates the VirusTotal analysis results and checks whether the malicious detection count is greater than 0. Benign files stop silently without generating noise.
 
-### 3. VirusTotal analyzes the file
+4. n8n creates an alert in TheHive
 
-n8n retrieves the VirusTotal file information using the provided hash.
+For confirmed malicious files, n8n sends a POST request to the TheHive API to create a HIGH severity alert (severity: 3) containing:
 
-The workflow extracts:
+File name
+SHA-256 hash
+Detection count
+VirusTotal report link
+IOC observables
+5. n8n prepares and sends the event to Splunk
 
-* SHA-256 hash
-* Malicious detection count
-* Undetected count
-* Harmless count
+n8n extracts the newly generated Alert ID from TheHive and sends the correlated event to Splunk using the Splunk HTTP Event Collector (HEC):
 
-### 4. n8n prepares the event
-
-n8n creates an event containing the extracted VirusTotal information:
-
-```json
+json
 {
   "event": {
-    "file_hash": "SHA256_HASH",
-    "verdict": "Malicious",
-    "Malicious": 59,
-    "Undetected": 0,
-    "Harmless": 20,
-    "VT-Analysis": "https://www.virustotal.com/gui/file/SHA256_HASH"
+    "alert_title": "Malicious File Executed: FILE_NAME",
+    "severity": "HIGH",
+    "thehive_alert_id": "~81940664",
+    "malware_hash": "SHA256_HASH",
+    "detections": 58,
+    "status": "Alert Created in TheHive"
   }
 }
-```
 
-### 5. n8n sends the event to Splunk
+Splunk then receives and stores the event, so the VirusTotal analysis and the TheHive ticket reference can be searched and monitored in Splunk.
 
-The processed event is sent from n8n to Splunk using the **Splunk HTTP Event Collector (HEC)**.
+Event Fields
+Field	Description
+alert_title	Descriptive alert title including the executed file name
+severity	Severity label returned by TheHive (HIGH)
+thehive_alert_id	Unique alert identifier created in TheHive for case tracking
+malware_hash	SHA-256 hash of the malicious file
+detections	Number of malicious detections returned by VirusTotal
+status	Workflow action status (Alert Created in TheHive)
+Technologies
+Splunk (SIEM)
+n8n (SOAR orchestration)
+VirusTotal API v3 (threat intelligence)
+TheHive 5 (security incident response platform)
+Splunk HTTP Event Collector (HEC)
+Security
 
-Splunk then receives and stores the event so the VirusTotal analysis information can be searched and viewed in Splunk.
+Credentials and authentication tokens (VirusTotal API key, TheHive Bearer token, and Splunk HEC token) are configured separately using n8n's built-in credentials manager and are not included in this repository.
 
-## Event Fields
-
-The event contains:
-
-* `file_hash` — SHA-256 hash of the file
-* `verdict` — value configured in the n8n workflow
-* `Malicious` — number of malicious detections returned by VirusTotal
-* `Undetected` — number of undetected engines
-* `Harmless` — number of harmless results
-* `VT-Analysis` — VirusTotal analysis URL
-
-## Technologies
-
-* Splunk
-* n8n
-* VirusTotal API v3
-* Splunk HTTP Event Collector (HEC)
-
-## Security
-
-Credentials and authentication tokens are configured separately in n8n and are not included in this repository.
-
-## Repository Contents
-
-```text
+Repository Contents
+text
 soc-automation-n8n-splunk/
 │
 ├── n8n_workflow.json
 └── README.md
-```
 
-`n8n_workflow.json` contains the exported n8n workflow.
+n8n_workflow.json contains the exported n8n workflow.
